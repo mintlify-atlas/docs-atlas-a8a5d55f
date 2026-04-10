@@ -1,97 +1,74 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Gestor de Carreras: Athletics Race Management App"
+description: "Gestor de Carreras is a Flutter mobile app for athletics race management — register runners, track attendance, record results, and view championship rankings."
 ---
 
-## Setting up
+Gestor de Carreras is a fully offline Flutter application built for athletics race organizers. It handles the complete lifecycle of a race circuit: registering athletes with automatic bib assignment, managing legal guardian data for minors, tracking event-day attendance, recording finish times and positions, and displaying a championship podium ranking based on accumulated results.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="mobile" href="/getting-started/installation">
+    Build and run the app on Android from source using Flutter.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="First run" icon="rocket" href="/getting-started/first-run">
+    Set up your first event and register your first runner end-to-end.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Runner registration" icon="person-running" href="/features/runner-registration">
+    Register athletes with DNI, personal details, and automatic category assignment.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Championship ranking" icon="trophy" href="/features/championship-ranking">
+    View the podium and full rankings based on wins, average time, and best time.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you can do
 
-Everything you need to create world-class documentation.
+<CardGroup cols={3}>
+  <Card title="Register runners" icon="id-card" href="/features/runner-registration">
+    Capture DNI, name, birth date, and gender. The app automatically assigns a bib number and determines category (Niño, Juvenil, Adulto).
+  </Card>
+  <Card title="Manage tutors" icon="users" href="/features/tutor-management">
+    When a runner is under 18, collect legal guardian contact information as part of the registration flow.
+  </Card>
+  <Card title="Track attendance" icon="clipboard-check" href="/features/athletes-attendance">
+    On race day, toggle each runner's presence status. Filter the list to show only present athletes.
+  </Card>
+  <Card title="Create events" icon="calendar" href="/features/events">
+    Define race events with a name, date, distance, and allowed age category.
+  </Card>
+  <Card title="Record results" icon="stopwatch" href="/features/results">
+    Log each runner's finish time (in milliseconds) and position for every event.
+  </Card>
+  <Card title="View rankings" icon="medal" href="/features/championship-ranking">
+    See a visual podium and full ranked list sorted by wins, then average time.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## How it works
 
-## Need inspiration?
+<Steps>
+  <Step title="Install and build">
+    Clone the repository and run `flutter run` to launch the app on a connected Android device or emulator.
+  </Step>
+  <Step title="Register runners">
+    Use the **Registrar Corredor** screen to add athletes. Minors are automatically prompted for a legal guardian.
+  </Step>
+  <Step title="Create an event and record results">
+    Add a race event, then log each participant's finish time and position in the **Resultados y Atletas** screen.
+  </Step>
+  <Step title="Check the standings">
+    Open **Podium del Campeonato** to see the championship podium and full ranking across all events.
+  </Step>
+</Steps>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+## Architecture at a glance
+
+The app uses a local SQLite database (via `sqflite`) so it works entirely offline. All data — runners, tutors, events, and results — is persisted on-device.
+
+<CardGroup cols={2}>
+  <Card title="Data models" icon="database" href="/architecture/data-models">
+    Corredor, Tutor, Evento, and Resultado model definitions.
+  </Card>
+  <Card title="Database API" icon="code" href="/reference/database-helper">
+    Full reference for DatabaseHelper methods.
+  </Card>
+</CardGroup>

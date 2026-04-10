@@ -1,0 +1,98 @@
+{
+  "projectType": "saas",
+  "projectName": "Gestor de Carreras",
+  "projectDescription": "A Flutter mobile app for managing athletics races, including runner registration, attendance tracking, event management, result recording, and a championship podium ranking.",
+  "theme": "almond",
+  "primaryColor": "#3F51B5",
+  "lightColor": "#7986CB",
+  "darkColor": "#283593",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "getting-started/installation", "getting-started/first-run"]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/runner-registration",
+              "features/tutor-management",
+              "features/athletes-attendance",
+              "features/events",
+              "features/results",
+              "features/championship-ranking"
+            ]
+          },
+          {
+            "group": "Data & Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/database",
+              "architecture/data-models"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "Logic",
+            "pages": [
+              "reference/championship-manager",
+              "reference/time-utils"
+            ]
+          },
+          {
+            "group": "Database API",
+            "pages": [
+              "reference/database-helper"
+            ]
+          },
+          {
+            "group": "UI Screens",
+            "pages": [
+              "reference/screens/home",
+              "reference/screens/runner-registration",
+              "reference/screens/athletes-results",
+              "reference/screens/ranking"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Runner registration with DNI, personal data, and age-based category assignment (Niño, Juvenil, Adulto)",
+    "Automatic dorsal (bib number) assignment for registered runners",
+    "Legal guardian (tutor) registration required for minor athletes",
+    "Attendance tracking per runner with presence toggle",
+    "Race event management with distance, date, and allowed category",
+    "Result recording with finish time in milliseconds and position",
+    "Championship ranking with podium display (gold/silver/bronze) based on wins, average time, and best time",
+    "Local SQLite database via sqflite for fully offline operation",
+    "Responsive layout with mobile list and tablet table views",
+    "Light/dark theme support using Material 3 and Google Fonts (Outfit)"
+  ],
+  "publicApiSurface": [
+    "DatabaseHelper.insertCorredor(Corredor)",
+    "DatabaseHelper.getCorredores()",
+    "DatabaseHelper.getCorredoresJoinTutor()",
+    "DatabaseHelper.updateAsistencia(int id, bool presente)",
+    "DatabaseHelper.insertTutor(Tutor)",
+    "DatabaseHelper.getTutores()",
+    "DatabaseHelper.insertEvento(Evento)",
+    "DatabaseHelper.getEventos()",
+    "DatabaseHelper.insertResultado(Resultado)",
+    "DatabaseHelper.getResultadosWithDetails(int eventoId)",
+    "DatabaseHelper.getAllResultadosSummary()",
+    "ChampionshipManager.calculateRanking(List<Map<String, dynamic>>)",
+    "TimeUtils.formatMs(int ms)",
+    "Corredor.categoria (Categoria enum: nino, juvenil, adulto)",
+    "Corredor.calcularEdad()",
+    "Resultado.tiempoFormateado"
+  ]
+}

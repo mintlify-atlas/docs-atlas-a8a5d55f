@@ -1,0 +1,248 @@
+---
+title: "DatabaseHelper: sqflite singleton method reference"
+description: "Full method reference for DatabaseHelper, the lazy-init sqflite singleton backing tutors, runners, events, and race results in carreras_atletismo.db."
+---
+
+`DatabaseHelper` is a singleton that wraps `sqflite` and provides all read/write access to the local SQLite database. The database file is named `carreras_atletismo.db` and is stored in the platform's default databases directory. The connection is created lazily on the first access and reused for the lifetime of the app.
+
+## Accessing the singleton
+
+Call the default constructor to obtain the single shared instance. The database opens automatically on first use — you do not need to call any initialisation method manually.
+
+```dart
+final db = DatabaseHelper();
+
+// Example: insert a runner
+final int newId = await db.insertCorredor(corredor);
+```
+
+<Info>
+  `DatabaseHelper` uses the factory-constructor singleton pattern. Every call to `DatabaseHelper()` returns the same `_instance`, so it is safe to instantiate it in multiple widgets without creating extra connections.
+</Info>
+
+---
+
+## Tutor methods
+
+### insertTutor
+
+```dart
+Future<int> insertTutor(Tutor tutor)
+```
+
+Inserts a row into the `tutores` table and returns the generated primary key.
+
+<ParamField path="tutor" type="Tutor" required>
+  The tutor to insert. The `id` field is ignored; SQLite assigns it via `AUTOINCREMENT`.
+</ParamField>
+
+Returns the `int` row ID assigned by SQLite.
+
+---
+
+### getTutores
+
+```dart
+Future<List<Tutor>> getTutores()
+```
+
+Returns all rows from the `tutores` table as a list of `Tutor` objects in insertion order.
+
+---
+
+## Runner methods
+
+### insertCorredor
+
+```dart
+Future<int> insertCorredor(Corredor corredor)
+```
+
+Inserts a row into the `corredores` table. If `corredor.dorsal` is `null`, the method calls `getProximoDorsal()` first and assigns the result before inserting.
+
+<ParamField path="corredor" type="Corredor" required>
+  The runner to insert. Set `dorsal` to `null` to auto-assign the next available bib number.
+</ParamField>
+
+Returns the `int` row ID assigned by SQLite.
+
+---
+
+### getProximoDorsal
+
+```dart
+Future<int> getProximoDorsal()
+```
+
+Returns `MAX(dorsal) + 1` from the `corredores` table. Returns `1` when the table is empty (the `MAX` aggregate returns `null`, which is treated as `0`).
+
+<Tip>
+  `insertCorredor` calls this method automatically when `dorsal` is `null`. You only need to call it directly if you want to preview the next bib number before inserting.
+</Tip>
+
+---
+
+### updateAsistencia
+
+```dart
+Future<int> updateAsistencia(int id, bool presente)
+```
+
+Sets the `esta_presente` flag for a single runner. The boolean is stored as `1` (present) or `0` (absent).
+
+<ParamField path="id" type="int" required>
+  Primary key of the runner in the `corredores` table.
+</ParamField>
+
+<ParamField path="presente" type="bool" required>
+  `true` to mark the runner as present, `false` to mark them as absent.
+</ParamField>
+
+Returns the number of rows affected (normally `1`).
+
+---
+
+### getCorredores
+
+```dart
+Future<List<Corredor>> getCorredores()
+```
+
+Returns all rows from the `corredores` table as a list of `Corredor` objects. Tutor details are not included; use `getCorredoresJoinTutor` when you need them.
+
+---
+
+### getCorredoresJoinTutor
+
+```dart
+Future<List<Map<String, dynamic>>> getCorredoresJoinTutor()
+```
+
+Executes a `LEFT JOIN` between `corredores` and `tutores` and returns all runner columns plus the matched tutor's `nombre` and `apellido`.
+
+The returned maps include all columns from `corredores` plus:
+
+| Key | Type | Description |
+|---|---|---|
+| `tutor_nombre` | `String?` | Tutor's first name, or `null` if the runner has no tutor. |
+| `tutor_apellido` | `String?` | Tutor's last name(s), or `null` if the runner has no tutor. |
+
+<Note>
+  Because this is a `LEFT JOIN`, runners without a linked tutor are still returned. Their `tutor_nombre` and `tutor_apellido` keys will be `null`.
+</Note>
+
+---
+
+## Event methods
+
+### insertEvento
+
+```dart
+Future<int> insertEvento(Evento evento)
+```
+
+Inserts a row into the `eventos` table and returns the generated primary key.
+
+<ParamField path="evento" type="Evento" required>
+  The event to insert. The `id` field is ignored; SQLite assigns it via `AUTOINCREMENT`.
+</ParamField>
+
+Returns the `int` row ID assigned by SQLite.
+
+---
+
+### getEventos
+
+```dart
+Future<List<Evento>> getEventos()
+```
+
+Returns all rows from the `eventos` table as a list of `Evento` objects in insertion order.
+
+---
+
+## Result methods
+
+### insertResultado
+
+```dart
+Future<int> insertResultado(Resultado resultado)
+```
+
+Inserts a row into the `resultados` table and returns the generated primary key. Both `corredor_id` and `evento_id` must reference existing rows; the schema enforces `ON DELETE CASCADE` foreign keys.
+
+<ParamField path="resultado" type="Resultado" required>
+  The result to insert. The `id` field is ignored; SQLite assigns it via `AUTOINCREMENT`.
+</ParamField>
+
+Returns the `int` row ID assigned by SQLite.
+
+---
+
+### getResultadosWithDetails
+
+```dart
+Future<List<Map<String, dynamic>>> getResultadosWithDetails(int eventoId)
+```
+
+Returns all results for a single event, joined with runner details, ordered by finishing position ascending.
+
+<ParamField path="eventoId" type="int" required>
+  Primary key of the event whose results you want to retrieve.
+</ParamField>
+
+Each returned map contains all columns from `resultados` plus the following runner columns from the `JOIN`:
+
+| Key | Type | Description |
+|---|---|---|
+| `nombre` | `String` | Runner's first name. |
+| `apellido` | `String` | Runner's last name(s). |
+| `dni` | `String` | Runner's identification number. |
+| `fecha_nacimiento` | `String` | Runner's date of birth (ISO 8601). |
+| `genero` | `String` | Runner's gender. |
+
+Results are ordered by `posicion ASC`, so the first row is the race winner.
+
+---
+
+### getAllResultadosSummary
+
+```dart
+Future<List<Map<String, dynamic>>> getAllResultadosSummary()
+```
+
+Returns a summary of every result across all events, joined with runner identity fields. This is the data source for `ChampionshipManager.calculateRanking`.
+
+Each returned map contains:
+
+| Key | Type | Description |
+|---|---|---|
+| `corredor_id` | `int` | FK to the `corredores` table. |
+| `posicion` | `int` | Finishing position. |
+| `tiempo_ms` | `int` | Finish time in milliseconds. |
+| `nombre` | `String` | Runner's first name. |
+| `apellido` | `String` | Runner's last name(s). |
+| `dni` | `String` | Runner's identification number. |
+
+<Tip>
+  Pass the result of this method directly to `ChampionshipManager.calculateRanking` to compute the championship standings. See the [ChampionshipManager reference](/reference/championship-manager) for details.
+</Tip>
+
+---
+
+## Utilities
+
+### close
+
+```dart
+Future<void> close()
+```
+
+Closes the underlying SQLite connection. Call this only when you are certain the database will not be accessed again — for example, during integration tests or explicit teardown. Normal app code does not need to call `close`.
+
+---
+
+## Related
+
+- [ChampionshipManager ranking algorithm reference](/reference/championship-manager) — consumes `getAllResultadosSummary()`.
+- [TimeUtils: format millisecond race times](/reference/time-utils) — formats the `tiempo_ms` values stored by this class.

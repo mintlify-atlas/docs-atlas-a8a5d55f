@@ -1,0 +1,73 @@
+---
+title: "Track athlete attendance and filter by category"
+description: "View all registered runners, filter by age category or presence, and toggle each athlete's attendance. Changes persist immediately to the local SQLite database."
+---
+
+`ResultadosScreen` — labelled **Atletas y Asistencia** in the app bar — gives you a real-time view of every registered runner and lets you record who has shown up on race day. Each athlete has an attendance toggle that you can flip at any time; the change is written to the database immediately so the status survives app restarts.
+
+## Filtering athletes
+
+Two independent filters let you narrow the list to exactly the athletes you need:
+
+### Category tabs
+
+A tab bar across the top of the screen divides runners into four views:
+
+| Tab | Behaviour |
+|---|---|
+| **Todos** | Shows all registered runners regardless of category. |
+| **Niños** | Shows only runners whose `categoria == Categoria.nino` (age < 12). |
+| **Juvenil** | Shows only runners whose `categoria == Categoria.juvenil` (age 12–17). |
+| **Adulto** | Shows only runners whose `categoria == Categoria.adulto` (age ≥ 18). |
+
+Category is derived from each runner's birth date at display time — it is not a stored field. See [Runner registration](/features/runner-registration) for the category rules.
+
+### Presence filter
+
+A **Presencia** toggle switch sits in the app bar's action area. When enabled (`_soloPresentes == true`), the list is further filtered to include only runners whose `esta_presente` column equals `1`. Use this to check in athletes quickly by seeing only those already marked present, or to get a count of who has arrived.
+
+Both filters combine: for example, selecting the **Juvenil** tab with **Presencia** on shows only juvenile athletes who are present.
+
+## Toggling attendance
+
+Each runner has an **Asistencia** switch. Flipping the switch calls:
+
+```dart
+await _dbHelper.updateAsistencia(corredor.id!, v);
+setState(() {});
+```
+
+`DatabaseHelper.updateAsistencia` writes the new boolean value as an integer (`1` for present, `0` for absent) to the `esta_presente` column of the `corredores` row identified by `id`. The widget then rebuilds to reflect the change.
+
+<Note>
+  Presence state is persisted immediately — there is no save button. If you toggle a runner by mistake, simply toggle the switch back.
+</Note>
+
+## Responsive layout
+
+The screen adapts its layout based on available width:
+
+### Mobile (width < 600 logical pixels)
+
+Runners are shown as a vertically scrolling list of `PremiumRunnerCard` widgets. Each card displays the runner's dorsal, name, category, and the attendance toggle.
+
+### Tablet (width ≥ 600 logical pixels)
+
+Runners are shown in a `DataTable` with the following columns:
+
+| Column | Content |
+|---|---|
+| **Dorsal** | Bib number shown inside a circular indigo avatar. |
+| **DNI** | Runner's identification number. |
+| **Nombre Completo** | First name and last name joined with a space. |
+| **Categoría** | Human-readable category label (`Niño`, `Juvenil`, or `Adulto`). |
+| **Asistencia** | Toggle switch to mark presence or absence. |
+
+Rows with `estaPresente == true` are highlighted using `DataRow(selected: true)`.
+
+## Empty states
+
+The screen handles two empty states gracefully:
+
+- **No athletes registered:** Shown when the database returns an empty list — *"Aún no hay atletas inscritos. ¡Añade el primero!"* with a `person_add_alt_outlined` icon.
+- **No athletes match the filter:** Shown when the selected tab and presence filter produce an empty result set — *"No hay atletas que coincidan con el filtro."* with a `search_off_outlined` icon.

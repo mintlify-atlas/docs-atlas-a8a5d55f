@@ -1,0 +1,184 @@
+---
+title: "ResultadosScreen: tabbed athlete list and attendance"
+description: "Covers the four-tab layout, presence toggle, filter logic, responsive mobile and tablet views, DataTable columns, and the attendance update flow."
+---
+
+`ResultadosScreen` lists every registered runner and lets race officials mark attendance in real time. The screen organises runners into four category tabs, supports a global presence-only filter, and switches between a card-based mobile layout and a full `DataTable` on wider screens. All data comes from a single `DatabaseHelper.getCorredoresJoinTutor()` call wrapped in a `FutureBuilder`.
+
+## Widget setup
+
+`ResultadosScreen` is a `StatefulWidget` whose state mixes in `SingleTickerProviderStateMixin` to drive the `TabController`.
+
+```dart
+class _ResultadosScreenState extends State<ResultadosScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  bool _soloPresentes = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(() => setState(() {}));
+  }
+}
+```
+
+Calling `setState` inside the `TabController` listener ensures that `_filtrarCorredores` re-evaluates whenever the user switches tabs.
+
+## Tab layout
+
+The `AppBar` bottom contains a `TabBar` with four tabs. Each tab maps to a category value used by `_filtrarCorredores`.
+
+| Index | Label | Category filter |
+|---|---|---|
+| 0 | Todos | No category filter applied. |
+| 1 | Niños | `Categoria.nino` |
+| 2 | Juvenil | `Categoria.juvenil` |
+| 3 | Adulto | `Categoria.adulto` |
+
+## Presence toggle
+
+A `Switch` in the `AppBar` actions controls the `_soloPresentes` boolean. When enabled, only runners with `esta_presente == 1` pass the filter.
+
+```dart
+Switch(
+  value: _soloPresentes,
+  onChanged: (v) => setState(() => _soloPresentes = v),
+  activeColor: Colors.green,
+)
+```
+
+## _filtrarCorredores
+
+`_filtrarCorredores` applies both filters sequentially to the raw list returned by the database.
+
+```dart
+List<Map<String, dynamic>> _filtrarCorredores(List<Map<String, dynamic>> lista) {
+  var list = lista;
+
+  if (_soloPresentes) {
+    list = list.where((c) => c['esta_presente'] == 1).toList();
+  }
+
+  if (_tabController.index == 0) return list;
+
+  Categoria target;
+  if (_tabController.index == 1) {
+    target = Categoria.nino;
+  } else if (_tabController.index == 2) {
+    target = Categoria.juvenil;
+  } else {
+    target = Categoria.adulto;
+  }
+
+  return list.where((c) {
+    final corredor = Corredor.fromMap(c);
+    return corredor.categoria == target;
+  }).toList();
+}
+```
+
+<Note>
+  The presence filter runs first so that the category filter operates on the already-narrowed set. Reversing the order produces the same result, but applying presence first avoids instantiating `Corredor` objects for rows that will be discarded.
+</Note>
+
+## Responsive layout
+
+A `LayoutBuilder` inside the `FutureBuilder` picks the appropriate layout based on `constraints.maxWidth`.
+
+```dart
+return LayoutBuilder(
+  builder: (context, constraints) {
+    if (constraints.maxWidth < 600) {
+      return _buildMobileList(filteredList);
+    } else {
+      return _buildTabletTable(filteredList);
+    }
+  },
+);
+```
+
+### Mobile layout: _buildMobileList
+
+On screens narrower than 600 logical pixels, each runner renders as a `PremiumRunnerCard`. The card displays the bib number, full name, DNI, category chip, and an attendance switch.
+
+```dart
+return PremiumRunnerCard(
+  corredor: corredor,
+  index: index,
+  onAttendanceChanged: (v) async {
+    await _dbHelper.updateAsistencia(corredor.id!, v);
+    setState(() {});
+  },
+);
+```
+
+### Tablet layout: _buildTabletTable
+
+On screens 600 logical pixels wide or wider, a `DataTable` inside a rounded, shadowed `Container` replaces the card list.
+
+#### DataTable columns
+
+| Column | Content |
+|---|---|
+| Dorsal | `CircleAvatar` (indigo background, white bib number text). |
+| DNI | Plain text from `corredor.dni`. |
+| Nombre Completo | `corredor.nombre` + `corredor.apellido` concatenated. |
+| Categoría | `corredor.categoriaLabel` — the localised category string. |
+| Asistencia | `Switch` (green active color) wired to `updateAsistencia`. |
+
+```dart
+DataTable(
+  columns: const [
+    DataColumn(label: Text('Dorsal', style: TextStyle(fontWeight: FontWeight.bold))),
+    DataColumn(label: Text('DNI', style: TextStyle(fontWeight: FontWeight.bold))),
+    DataColumn(label: Text('Nombre Completo', style: TextStyle(fontWeight: FontWeight.bold))),
+    DataColumn(label: Text('Categoría', style: TextStyle(fontWeight: FontWeight.bold))),
+    DataColumn(label: Text('Asistencia', style: TextStyle(fontWeight: FontWeight.bold))),
+  ],
+  rows: list.map((item) {
+    final corredor = Corredor.fromMap(item);
+    return DataRow(
+      selected: corredor.estaPresente,
+      cells: [
+        DataCell(CircleAvatar(/* dorsal */)),
+        DataCell(Text(corredor.dni)),
+        DataCell(Text('${corredor.nombre} ${corredor.apellido}')),
+        DataCell(Text(corredor.categoriaLabel)),
+        DataCell(Switch(
+          value: corredor.estaPresente,
+          onChanged: (v) async {
+            await _dbHelper.updateAsistencia(corredor.id!, v);
+            setState(() {});
+          },
+          activeColor: Colors.green,
+        )),
+      ],
+    );
+  }).toList(),
+)
+```
+
+## Attendance update
+
+Both layouts call `DatabaseHelper.updateAsistencia(corredor.id!, v)` and then `setState(() {})` inside the `onChanged` callback. This triggers a re-render that re-evaluates `_filtrarCorredores` — if `_soloPresentes` is active, toggling a runner off will remove them from the visible list immediately.
+
+<Tip>
+  If you add pagination or infinite scroll in the future, move the `FutureBuilder` to a dedicated data layer and use a stream or `ValueNotifier` instead of calling `setState` after each attendance update.
+</Tip>
+
+## Empty states
+
+The screen uses `EmptyStateWidget` in two cases:
+
+| Condition | Message shown |
+|---|---|
+| Database returns zero runners. | "Aún no hay atletas inscritos. ¡Añade el primero!" |
+| Active filters match no runners. | "No hay atletas que coincidan con el filtro." |
+
+## Related
+
+- [Home screen: app entry point and navigation hub](/reference/screens/home) — the screen that navigates here.
+- [RankingScreen: championship podium display](/reference/screens/ranking) — uses the same database runner data for standings.
+- [DatabaseHelper: sqflite singleton method reference](/reference/database-helper) — documents `getCorredoresJoinTutor` and `updateAsistencia`.

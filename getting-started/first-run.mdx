@@ -1,0 +1,70 @@
+---
+title: "Your first race: from app launch to results in minutes"
+description: "Walk through registering a runner, checking attendance, and viewing the championship ranking on your very first launch of Gestor de Carreras."
+---
+
+Once the app is running on your device, you can go from an empty database to a registered athlete with a toggled attendance record in just a few taps. This walkthrough takes you through the core flow step by step, using the three buttons on the home screen.
+
+<Steps>
+  <Step title="Launch the app and explore the home screen">
+    When the app opens, you see the **Gestión de Carreras** home screen with a large running icon and three menu buttons:
+
+    - **Registrar Corredor** — register a new athlete
+    - **Resultados y Atletas** — view the athlete list and manage attendance
+    - **Podium del Campeonato** — view the championship ranking
+
+    Each button navigates to its own screen. Use the back arrow in the top-left corner to return to this menu at any time.
+  </Step>
+
+  <Step title="Register a runner">
+    Tap **Registrar Corredor** to open the registration form.
+
+    Fill in the required fields:
+
+    - **DNI / Identificación** — the runner's identification number
+    - **Nombre** — first name
+    - **Apellidos** — last name(s)
+    - **Fecha de Nacimiento** — tap the field to open a date picker; select the runner's birth date
+    - **Género** — select **M** (Masculino) or **F** (Femenino) using the radio buttons
+
+    Tap **Continuar**. A confirmation dialog appears asking you to confirm the registration.
+
+    - If the runner is **18 or older**, tapping **Confirm** saves the record immediately and returns you to the home screen.
+    - If the runner is **under 18**, the app navigates to the tutor registration screen. Complete the guardian's details, then confirm — both records are saved together.
+
+    A green snackbar at the bottom of the screen confirms the runner was registered successfully.
+  </Step>
+
+  <Step title="Check the athlete list and toggle attendance">
+    Tap **Resultados y Atletas** from the home screen.
+
+    The screen lists all registered runners. Use the tabs at the top — **Todos**, **Niños**, **Juvenil**, **Adulto** — to filter by age category. The app determines each runner's category automatically from their birth date:
+
+    | Category | Age range |
+    |---|---|
+    | Niño | Under 12 |
+    | Juvenil | 12 to 17 |
+    | Adulto | 18 and over |
+
+    To mark a runner as present, find their card and toggle the **Asistencia** switch to the on position (it turns green). Toggle it off to mark them absent.
+
+    Use the **Presencia** toggle in the top-right corner of the screen to filter the list and show only present athletes.
+  </Step>
+
+  <Step title="View the championship ranking">
+    Tap **Podium del Campeonato** from the home screen.
+
+    The ranking screen displays a visual gold-silver-bronze podium for the top three athletes, followed by a scrollable list of all remaining runners ranked by wins, then average finish time.
+
+    Each entry shows the runner's name, number of wins, and average race time.
+  </Step>
+</Steps>
+
+<Info>
+  The ranking screen and the results tab require at least one **Resultado** entry in the database — meaning a race event must exist and a runner must have a recorded finish time. Without results, both screens show an empty state. See [Results](/features/results) to learn how to log finish times.
+</Info>
+
+Now that you have a runner registered and attendance toggled, explore the full feature set:
+
+- [Runner registration](/features/runner-registration) — field validation, bib assignment, and category logic in detail
+- [Championship ranking](/features/championship-ranking) — how wins, average time, and best time are calculated

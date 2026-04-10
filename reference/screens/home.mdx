@@ -1,0 +1,159 @@
+---
+title: "Home screen: app entry point and main navigation hub"
+description: "Covers MyApp bootstrap with ScreenUtilInit and Google Fonts Outfit, and the HomePage widget with its three menu buttons and navigation targets."
+---
+
+`HomePage` is the first screen the user sees after the app launches. It displays a welcome heading and three navigation buttons that route to the app's three main areas: runner registration, athlete results, and the championship ranking. All screen measurements are resolved through `ScreenUtilInit`, and the typography is set globally to Google Fonts Outfit.
+
+## MyApp setup
+
+`MyApp` is a `StatelessWidget` that wraps the entire widget tree in `ScreenUtilInit` before mounting `MaterialApp`.
+
+```dart
+return ScreenUtilInit(
+  designSize: const Size(360, 690),
+  minTextAdapt: true,
+  splitScreenMode: true,
+  builder: (context, child) {
+    return MaterialApp(
+      themeMode: ThemeMode.system,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          brightness: Brightness.light,
+        ),
+        textTheme: GoogleFonts.outfitTextTheme(),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          brightness: Brightness.dark,
+        ),
+        textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme),
+      ),
+      home: const HomePage(),
+    );
+  },
+);
+```
+
+<Info>
+  The design canvas is fixed at **360 × 690 logical pixels**. All `.w`, `.h`, `.sp`, and `.r` extension values in the codebase scale relative to this canvas. `minTextAdapt: true` prevents text from growing beyond the design-canvas ratio on large-font accessibility settings.
+</Info>
+
+### Key configuration values
+
+| Property | Value | Effect |
+|---|---|---|
+| `designSize` | `Size(360, 690)` | Reference canvas for `ScreenUtil` scaling. |
+| `themeMode` | `ThemeMode.system` | Follows the device's light/dark setting automatically. |
+| `seedColor` | `Colors.indigo` | Generates the Material 3 color scheme for both themes. |
+| `textTheme` | `GoogleFonts.outfitTextTheme()` | Applies Outfit to every `TextStyle` in the app. |
+
+## HomePage widget
+
+`HomePage` is a `StatelessWidget` that renders a `Scaffold` with a centered `AppBar` titled **"Gestión de Carreras"** and a column of three `_MenuButton` items.
+
+```dart
+class HomePage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Gestión de Carreras'),
+        centerTitle: true,
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.directions_run, size: 100.sp, color: Colors.indigo),
+            // ...
+            _MenuButton(label: 'Registrar Corredor', icon: Icons.person_add, onTap: ...),
+            _MenuButton(label: 'Resultados y Atletas', icon: Icons.list_alt, onTap: ...),
+            _MenuButton(label: 'Podium del Campeonato', icon: Icons.emoji_events, onTap: ...),
+          ],
+        ),
+      ),
+    );
+  }
+}
+```
+
+## Menu buttons
+
+Each button is a `_MenuButton` widget that pushes a new route onto the navigator stack using `MaterialPageRoute`.
+
+<CardGroup cols={3}>
+  <Card title="Registrar Corredor" icon="user-plus">
+    Pushes `RegistroCorredorScreen`. Starts the runner registration flow including optional tutor collection for minors.
+  </Card>
+  <Card title="Resultados y Atletas" icon="list">
+    Pushes `ResultadosScreen`. Shows the tabbed athlete list with category filters and attendance tracking.
+  </Card>
+  <Card title="Podium del Campeonato" icon="trophy">
+    Pushes `RankingScreen`. Displays the championship podium and full standings list.
+  </Card>
+</CardGroup>
+
+## _MenuButton widget
+
+`_MenuButton` is a private `StatelessWidget` defined in `main.dart`. It renders a white card with a leading icon, a label, and a trailing chevron.
+
+```dart
+class _MenuButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 20.h, horizontal: 20.w),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.indigo, size: 30.sp),
+            SizedBox(width: 20.w),
+            Text(label, style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+}
+```
+
+### _MenuButton properties
+
+| Property | Type | Description |
+|---|---|---|
+| `label` | `String` | Text displayed in the center of the button. |
+| `icon` | `IconData` | Leading icon rendered in indigo at `30.sp`. |
+| `onTap` | `VoidCallback` | Called when the user taps anywhere on the card. |
+
+<Note>
+  `_MenuButton` is prefixed with `_` and is not exported. If you need a reusable menu card elsewhere in the app, extract it to `lib/ui/widgets/` and make it public.
+</Note>
+
+## Related
+
+- [RegistroCorredorScreen and RegistroTutorScreen](/reference/screens/runner-registration) — the screen reached via "Registrar Corredor".
+- [ResultadosScreen: athlete list and attendance](/reference/screens/athletes-results) — the screen reached via "Resultados y Atletas".
+- [RankingScreen: championship podium display](/reference/screens/ranking) — the screen reached via "Podium del Campeonato".

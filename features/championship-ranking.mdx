@@ -1,0 +1,80 @@
+---
+title: "Championship podium: ranking, podium, and standings"
+description: "See a gold-silver-bronze podium for the top three athletes and a full ranked list. Rankings use wins, average time, best time, then alphabetical order."
+---
+
+`RankingScreen` — labelled **HALL OF FAME** in the app bar — computes and displays the cumulative championship standings across all recorded events. The top three athletes appear on an animated podium; all remaining athletes appear in a scrollable ranked list below. The screen has no filters or settings — it always shows the complete all-time standings based on every result in the database.
+
+## The visual podium
+
+The top three ranked athletes are displayed as a classic podium layout:
+
+| Position | Medal colour | Block height |
+|---|---|---|
+| 1st | Gold (`#FFD700` → `#FFA500`) | 180 logical pixels |
+| 2nd | Silver (`#E0E0E0` → `#9E9E9E`) | 130 logical pixels |
+| 3rd | Bronze (`#CD7F32` → `#8B4513`) | 110 logical pixels |
+
+The order of columns follows the traditional podium convention: 2nd on the left, 1st in the centre, 3rd on the right. Each block displays the athlete's first name, finishing position, win count (labelled `VIC`), and average finish time formatted by `TimeUtils.formatMs`.
+
+## The full ranked list
+
+Athletes ranked 4th and beyond appear below the podium as a scrollable `ListView`. Each row shows:
+
+- A circular avatar with the athlete's rank number.
+- Full name (first name + last name).
+- Average finish time as a subtitle.
+- A pill badge showing the win count.
+
+## Sorting algorithm
+
+Rankings are computed by `ChampionshipManager.calculateRanking`, which processes all result rows from `getAllResultadosSummary()` and sorts them using four sequential tie-breakers:
+
+<Steps>
+  <Step title="Most wins">
+    Athletes with more victories (results where `posicion == 1`) rank higher. Sorted descending by `victorias`.
+  </Step>
+
+  <Step title="Lowest average time">
+    If two athletes have the same number of wins, the one with the lower average finish time across all their races ranks higher. Average time is computed as the mean of `tiemposMs`. An athlete with no times at all has `promedioTiempo == double.infinity` and ranks last in this step.
+  </Step>
+
+  <Step title="Best single time">
+    If average times are equal, the athlete with the lowest single finish time (`mejorTiempo`) ranks higher.
+  </Step>
+
+  <Step title="Alphabetical by full name">
+    If all three numeric criteria are identical, athletes are sorted alphabetically by `"$nombre $apellido"` in ascending order.
+  </Step>
+</Steps>
+
+```dart
+ranking.sort((a, b) {
+  if (b.victorias != a.victorias) return b.victorias.compareTo(a.victorias);
+  if (a.promedioTiempo != b.promedioTiempo) return a.promedioTiempo.compareTo(b.promedioTiempo);
+  if (a.mejorTiempo != b.mejorTiempo) return a.mejorTiempo.compareTo(b.mejorTiempo);
+  return ("${a.nombre} ${a.apellido}").compareTo("${b.nombre} ${b.apellido}");
+});
+```
+
+## RunnerChampionshipStats properties
+
+`ChampionshipManager.calculateRanking` returns a list of `RunnerChampionshipStats` objects, one per athlete who appears in at least one result:
+
+| Property | Type | Description |
+|---|---|---|
+| `corredorId` | `int` | FK to the `corredores` table row. |
+| `nombre` | `String` | Runner's first name. |
+| `apellido` | `String` | Runner's last name(s). |
+| `dni` | `String` | Runner's identification number. |
+| `victorias` | `int` | Count of results where `posicion == 1`. |
+| `tiemposMs` | `List<int>` | All finish times for this runner, in milliseconds. |
+| `mejorTiempo` | `int` | Lowest value in `tiemposMs`. `-1` if no times recorded. |
+| `promedioTiempo` | `double` | Mean of `tiemposMs`. `double.infinity` if the list is empty. |
+| `promedioFormateado` | `String` | Average time as `"Xm Ys Zms"`. `"N/A"` if no times recorded. |
+
+## Empty state
+
+When no results exist in the database, the screen shows an empty state widget with the message *"Aún no se han registrado resultados en el circuito."* and a `emoji_events_outlined` icon. Register at least one result to see the podium appear.
+
+See [Results](/features/results) for how to log finish times, and the [championship-manager reference](/reference/championship-manager) for the full API.

@@ -1,0 +1,186 @@
+---
+title: "Runner and tutor registration screen reference guide"
+description: "Covers the runner form, date picker, gender radio buttons, minor detection, tutor sub-flow, validation rules, and database insertion for both screens."
+---
+
+`RegistroCorredorScreen` collects the personal details required to register a runner and persists them to SQLite via `DatabaseHelper`. When the runner is a minor, the screen pauses and pushes `RegistroTutorScreen` to collect a legal guardian's details before completing the save. Both screens are `StatefulWidget`s and use `CustomTextField` for their input fields.
+
+## RegistroCorredorScreen
+
+`RegistroCorredorScreen` owns a `GlobalKey<FormState>` and four `TextEditingController`s. The gender selection is stored in a `String` state variable that defaults to `'Masculino'`.
+
+### Form fields
+
+| Field | Controller | Widget | Notes |
+|---|---|---|---|
+| DNI / Identificación | `_dniController` | `CustomTextField` | Required; empty value returns `'Requerido'`. |
+| Nombre | `_nombreController` | `CustomTextField` | Required. |
+| Apellidos | `_apellidoController` | `CustomTextField` | Required. |
+| Fecha de Nacimiento | `_fechaNacController` | `CustomTextField` (read-only) | Tapping opens a `DatePicker`. Displays `dd/MM/yyyy`. |
+| Género | `_genero` state var | `RadioListTile<String>` | Values: `'Masculino'` / `'Femenino'`. |
+
+### _seleccionarFecha
+
+```dart
+Future<void> _seleccionarFecha() async {
+  final DateTime? picked = await showDatePicker(
+    context: context,
+    initialDate: DateTime.now().subtract(const Duration(days: 365 * 20)),
+    firstDate: DateTime(1900),
+    lastDate: DateTime.now(),
+    builder: (context, child) {
+      return Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.light(primary: Colors.indigo),
+        ),
+        child: child!,
+      );
+    },
+  );
+  if (picked != null) {
+    setState(() {
+      _fechaSeleccionada = picked;
+      _fechaNacController.text = DateFormat('dd/MM/yyyy').format(picked);
+    });
+  }
+}
+```
+
+The picker opens with a default of 20 years before today, spans from 1900 to today, and uses an indigo `ColorScheme` so the calendar header and selected day match the app's theme. When the user selects a date, `_fechaSeleccionada` is updated and `_fechaNacController` is set to the formatted string so the read-only `CustomTextField` displays it.
+
+### _continuar
+
+`_continuar` is called when the user taps the **Continuar** button. It validates the form, confirms registration via `ConfirmationDialog`, and branches on whether the runner is a minor.
+
+```dart
+void _continuar() async {
+  if (_formKey.currentState!.validate() && _fechaSeleccionada != null) {
+    final temporalCorredor = Corredor(/* ... */);
+
+    final confirm = await ConfirmationDialog.show(
+      context,
+      title: "¿Confirmar Registro?",
+      content: "¿Deseas inscribir a ${temporalCorredor.nombre} en el sistema?",
+    );
+
+    if (confirm == true) {
+      if (temporalCorredor.esMenor) {
+        final tutorId = await Navigator.push<int>(
+          context,
+          MaterialPageRoute(builder: (context) => const RegistroTutorScreen()),
+        );
+        if (tutorId != null) _guardarCorredor(temporalCorredor, tutorId);
+      } else {
+        _guardarCorredor(temporalCorredor, null);
+      }
+    }
+  } else if (_fechaSeleccionada == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Por favor, selecciona la fecha de nacimiento')),
+    );
+  }
+}
+```
+
+<Info>
+  `_continuar` awaits `Navigator.push<int>` when the runner is a minor. `RegistroTutorScreen` calls `Navigator.pop(context, id)` to return the newly inserted tutor's primary key. If the user cancels the tutor form (returns `null`), the runner is not saved.
+</Info>
+
+### _guardarCorredor
+
+```dart
+void _guardarCorredor(Corredor c, int? tutorId) async {
+  final nuevoCorredor = Corredor(
+    dni: c.dni,
+    nombre: c.nombre,
+    apellido: c.apellido,
+    fechaNacimiento: c.fechaNacimiento,
+    genero: c.genero,
+    tutorId: tutorId,
+  );
+
+  await DatabaseHelper().insertCorredor(nuevoCorredor);
+
+  if (mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Corredor registrado con éxito'),
+        backgroundColor: Colors.green,
+      ),
+    );
+    Navigator.pop(context);
+  }
+}
+```
+
+`_guardarCorredor` receives the validated `Corredor` object and the optional `tutorId`, calls `DatabaseHelper().insertCorredor`, shows a green confirmation `SnackBar`, then pops the screen. It guards against widget disposal with a `mounted` check before accessing `context`.
+
+## RegistroTutorScreen
+
+`RegistroTutorScreen` is pushed automatically by `_continuar` when `corredor.esMenor` is `true`. It collects the legal guardian's details and returns the new tutor's database ID to the caller.
+
+### Form fields
+
+| Field | Controller | Keyboard type | Validation |
+|---|---|---|---|
+| Nombre del Tutor | `_nombreController` | text | Required. |
+| Apellidos del Tutor | `_apellidoController` | text | Required. |
+| Teléfono de Contacto | `_telefonoController` | `TextInputType.phone` | Required; must match `^[0-9]+$`. |
+| Correo Electrónico | `_emailController` | `TextInputType.emailAddress` | Required; must contain `@`. |
+
+An amber info banner at the top of the form reminds the operator why a tutor is required:
+
+```dart
+Container(
+  decoration: BoxDecoration(
+    color: Colors.amber.shade50,
+    border: Border.all(color: Colors.amber.shade200),
+  ),
+  child: Text('Se requiere un tutor legal porque el corredor es menor de edad.'),
+)
+```
+
+### _guardarTutor
+
+```dart
+void _guardarTutor() async {
+  if (_formKey.currentState!.validate()) {
+    final nuevoTutor = Tutor(
+      nombre: _nombreController.text,
+      apellido: _apellidoController.text,
+      telefono: _telefonoController.text,
+      email: _emailController.text,
+    );
+
+    final id = await DatabaseHelper().insertTutor(nuevoTutor);
+
+    if (mounted) {
+      Navigator.pop(context, id);
+    }
+  }
+}
+```
+
+After a successful `insertTutor` call, the method pops the screen and passes the new row ID back to `RegistroCorredorScreen` via `Navigator.pop(context, id)`.
+
+<Note>
+  The returned `id` is typed as `int?` in the caller because `Navigator.push<int>` can return `null` if the user navigates back without submitting. Always null-check the value before calling `_guardarCorredor`.
+</Note>
+
+## Shared widgets
+
+Both screens use the following shared widgets:
+
+<CardGroup cols={2}>
+  <Card title="CustomTextField" icon="text-cursor-input">
+    Themed text field with a label above the input, a prefix icon, and rounded filled borders. Accepts a `validator` callback for inline validation messages.
+  </Card>
+  <Card title="ConfirmationDialog" icon="circle-check">
+    Modal dialog with cancel and confirm buttons. Call `ConfirmationDialog.show(context, title:, content:)` — returns `Future<bool?>` where `true` means the user confirmed.
+  </Card>
+</CardGroup>
+
+## Related
+
+- [Home screen: app entry point and navigation hub](/reference/screens/home) — the screen that navigates to `RegistroCorredorScreen`.
+- [DatabaseHelper: sqflite singleton method reference](/reference/database-helper) — documents `insertCorredor` and `insertTutor`.

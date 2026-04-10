@@ -1,0 +1,86 @@
+---
+title: "Legal guardian registration for minor athletes"
+description: "Capture a legal guardian's contact details when registering an athlete under 18. The tutor record is saved first and linked to the runner via a foreign key."
+---
+
+Spanish athletics regulations require a legal guardian on record for any competitor under 18. Gestor de Carreras enforces this automatically: when the runner registration form detects that the athlete is a minor (`esMenor == true`), it pushes `RegistroTutorScreen` onto the navigation stack before saving either record to the database. You cannot skip this step for a minor — the runner is only saved after the tutor form is completed and submitted.
+
+## When this screen appears
+
+The tutor screen is not accessible from the home menu directly. It is always triggered from the runner registration flow:
+
+1. You fill in the runner form and tap **Continuar**.
+2. The confirmation dialog is shown.
+3. If the runner's age is less than 18, the app navigates to `RegistroTutorScreen` instead of saving immediately.
+4. Once you submit the tutor form, the tutor's database ID is passed back to the runner screen via `Navigator.pop(context, id)`.
+5. The runner is then saved with `tutorId` set to that returned ID.
+
+If you dismiss the tutor screen without submitting (for example, using the system back gesture), the runner is not saved either.
+
+## Form fields
+
+<ParamField path="Nombre del Tutor" type="string" required>
+  Legal guardian's first name.
+</ParamField>
+
+<ParamField path="Apellidos del Tutor" type="string" required>
+  Legal guardian's last name or last names.
+</ParamField>
+
+<ParamField path="Teléfono de Contacto" type="string" required>
+  Contact phone number. Must contain digits only — the validator rejects any non-numeric characters using `RegExp(r'^[0-9]+$')`.
+</ParamField>
+
+<ParamField path="Correo Electrónico" type="string" required>
+  Contact email address. Must contain `@` — the validator rejects strings without it.
+</ParamField>
+
+## Validation rules
+
+| Field | Rule | Error message |
+|---|---|---|
+| Nombre | Non-empty | `'Requerido'` |
+| Apellidos | Non-empty | `'Requerido'` |
+| Teléfono | Non-empty and digits only (`^[0-9]+$`) | `'Requerido'` / `'Formato numérico inválido'` |
+| Email | Non-empty and contains `@` | `'Requerido'` / `'Email inválido'` |
+
+## Full registration flow
+
+<Steps>
+  <Step title="Runner form triggers the tutor screen">
+    After confirming the registration dialog, the app checks `temporalCorredor.esMenor`. If `true`, it calls `Navigator.push` to open `RegistroTutorScreen` and awaits a return value of type `int?`.
+  </Step>
+
+  <Step title="Fill in the tutor form">
+    Enter the guardian's first name, last name(s), phone number, and email. An amber information banner at the top of the screen reminds you why this step is required: *"Se requiere un tutor legal porque el corredor es menor de edad."*
+  </Step>
+
+  <Step title="Submit the tutor form">
+    Tap **Finalizar Registro**. The form validates all fields. If validation passes, `DatabaseHelper().insertTutor(nuevoTutor)` inserts the record and returns its generated `id`.
+
+    ```dart
+    final id = await DatabaseHelper().insertTutor(nuevoTutor);
+    if (mounted) {
+      Navigator.pop(context, id);
+    }
+    ```
+  </Step>
+
+  <Step title="Runner saved with tutor link">
+    The returned `id` is received by the runner screen as `tutorId`. `_guardarCorredor` is called with that value, and the runner record is inserted with `tutor_id` set to the guardian's row.
+  </Step>
+</Steps>
+
+<Info>
+  The tutor record is linked to the runner via the `tutor_id` foreign key in the `corredores` table. The constraint is defined as `FOREIGN KEY (tutor_id) REFERENCES tutores (id) ON DELETE SET NULL` — if a tutor record is deleted, the runner's `tutor_id` is set to `null` rather than cascading the deletion to the runner.
+</Info>
+
+## Tutor model fields
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `int?` | Auto-incremented primary key. Omitted from `toMap()` when `null`. |
+| `nombre` | `String` | Guardian's first name. |
+| `apellido` | `String` | Guardian's last name(s). |
+| `telefono` | `String` | Contact phone. Stored as text to preserve leading zeros. |
+| `email` | `String` | Contact email address. |

@@ -1,0 +1,109 @@
+---
+title: "App architecture, layers, and Flutter project structure"
+description: "A layered walkthrough of how Gestor de Carreras is organized: UI, business logic, data models, and the SQLite database layer that keeps everything offline."
+---
+
+Gestor de Carreras follows a four-layer architecture that separates rendering, business rules, domain objects, and persistence. Every layer lives in its own subdirectory under `lib/`, making it straightforward to locate code, add a feature, or swap a dependency without touching unrelated parts of the app.
+
+## Layers
+
+<CardGroup cols={2}>
+  <Card title="UI layer" icon="layout-panel-left">
+    `lib/ui/` — screens and widgets built with Material 3 and flutter_screenutil for responsive sizing.
+  </Card>
+  <Card title="Logic layer" icon="cpu">
+    `lib/logic/` — pure Dart classes for the championship ranking algorithm and time formatting utilities.
+  </Card>
+  <Card title="Data layer" icon="database">
+    `lib/models/` — four immutable model classes, each with `toMap()` / `fromMap()` for SQLite serialization.
+  </Card>
+  <Card title="Database layer" icon="hard-drive">
+    `lib/database/` — a singleton `DatabaseHelper` backed by `sqflite` that owns every SQL query in the app.
+  </Card>
+</CardGroup>
+
+### UI layer (`lib/ui/`)
+
+The UI layer contains two subdirectories:
+
+- **`screens/`** — four full-page views: runner registration, athletes and attendance, results, and the championship ranking podium.
+- **`widgets/`** — four reusable widget classes extracted from the screens to keep build methods focused.
+
+All screens use **Material 3** with an indigo seed color. `ThemeMode.system` is set in `main.dart`, so the app automatically switches between light and dark themes based on the device's system preference.
+
+`ScreenUtilInit` is bootstrapped in `main.dart` with a design size of **360 × 690 dp**. Every spacing, icon size, and font size value in the UI layer uses `flutter_screenutil` suffixes (`.w`, `.h`, `.sp`, `.r`) so the layout scales proportionally across different screen sizes.
+
+### Logic layer (`lib/logic/`)
+
+| Class | Responsibility |
+|---|---|
+| `ChampionshipManager` | Accepts raw result rows from the database and produces a sorted `List<RunnerChampionshipStats>` using a four-criteria sort: most wins → lowest average time → best single time → alphabetical. |
+| `TimeUtils` | Converts a raw millisecond integer to the display string `MM:SS.ms` used in the results list. |
+
+<Note>
+Both classes are stateless and contain only static or computed logic. Neither class imports Flutter or accesses the database directly, so they can be unit-tested without a device or emulator.
+</Note>
+
+### Data layer (`lib/models/`)
+
+Four model classes form the domain:
+
+| Model | Key fields |
+|---|---|
+| `Corredor` | Runner identity, birth date, gender, optional bib and guardian reference |
+| `Tutor` | Guardian contact details (name, phone, email) |
+| `Evento` | Race event with date, distance, and permitted age category |
+| `Resultado` | Finish time in milliseconds and final position, linked to a runner and an event |
+
+Every model implements `toMap()` to serialize to a `Map<String, dynamic>` for SQLite writes, and a factory constructor `fromMap()` to deserialize rows read back from the database. Dates are stored as ISO 8601 strings (`toIso8601String()` / `DateTime.parse()`). Boolean flags are stored as integers (`0` / `1`) because SQLite has no native boolean type.
+
+### Database layer (`lib/database/`)
+
+`DatabaseHelper` is a singleton that holds a single `Database?` reference. The first call to the `database` getter opens (or creates) `carreras_atletismo.db`; subsequent calls return the cached instance. All INSERT, UPDATE, and SELECT operations go through methods on this class — no raw SQL appears outside `database_helper.dart`.
+
+See [SQLite database schema and design](/architecture/database) for the full schema and query reference.
+
+## Project structure
+
+```bash
+lib/
+├── main.dart                        # App entry point, theme, ScreenUtilInit
+├── database/
+│   └── database_helper.dart         # Singleton DatabaseHelper, all SQL
+├── logic/
+│   ├── championship_manager.dart    # Ranking algorithm
+│   └── time_utils.dart              # MM:SS.ms formatter
+├── models/
+│   ├── corredor.dart                # Runner model + Categoria enum
+│   ├── evento.dart                  # Race event model
+│   ├── resultado.dart               # Race result model
+│   └── tutor.dart                   # Guardian model
+└── ui/
+    ├── screens/
+    │   ├── ranking_screen.dart              # Championship podium
+    │   ├── registro_corredor_screen.dart    # Runner registration
+    │   ├── registro_tutor_screen.dart       # Guardian registration
+    │   └── resultados_screen.dart           # Athletes & attendance
+    └── widgets/
+        ├── confirmation_dialog.dart         # Reusable confirm modal
+        ├── custom_text_field.dart           # Themed text input
+        ├── empty_state_widget.dart          # Empty list placeholder
+        └── premium_runner_card.dart         # Mobile runner list card
+```
+
+## Key design decisions
+
+**Singleton `DatabaseHelper`**
+A single shared instance means the underlying `sqflite` `Database` object is opened once and reused for the app's lifetime, avoiding redundant I/O and potential locking issues on Android.
+
+**Fully offline**
+All data is stored in a local SQLite file. There are no HTTP calls, no Firebase dependencies, and no account system. This makes the app functional in environments without connectivity (race venues, outdoor tracks) and removes any backend operational overhead.
+
+**`ThemeMode.system`**
+The app declares both `theme` and `darkTheme` in `MaterialApp` and sets `themeMode: ThemeMode.system`. The OS controls which theme is active; you do not need to build a settings screen for this.
+
+**Design size 360 × 690**
+`ScreenUtilInit` targets a 360 × 690 dp baseline — a common low-end Android handset resolution. Sizing up from a small baseline ensures the layout looks good on larger screens without elements becoming unexpectedly small.
+
+**Google Fonts Outfit**
+`GoogleFonts.outfitTextTheme()` is applied to both the light and dark `ThemeData` instances. Using a single font family across both themes keeps typographic consistency without manual font file management.

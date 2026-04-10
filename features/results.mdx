@@ -1,0 +1,116 @@
+---
+title: "Race results: log finish times and race positions"
+description: "Log each runner's finish time in milliseconds and final position per event. Results power the championship ranking and are always queried ordered by position."
+---
+
+A result (`Resultado`) captures a single runner's performance in a single event: their finish time stored as an integer in milliseconds and their finishing position. Results are the data that powers the championship ranking — without them, the podium screen has nothing to display.
+
+## Resultado model fields
+
+<ParamField path="id" type="int?">
+  Auto-incremented primary key. `null` before the record is inserted.
+</ParamField>
+
+<ParamField path="corredorId" type="int" required>
+  Foreign key referencing `corredores.id`. Identifies which runner achieved this result. Stored as `corredor_id` in SQLite.
+</ParamField>
+
+<ParamField path="eventoId" type="int" required>
+  Foreign key referencing `eventos.id`. Identifies which event this result belongs to. Stored as `evento_id` in SQLite.
+</ParamField>
+
+<ParamField path="tiempoMs" type="int" required>
+  Finish time in milliseconds. Using an integer avoids floating-point rounding issues when storing and comparing times. A time of 1 hour, 2 minutes, and 3.456 seconds would be stored as `3_723_456`. Stored as `tiempo_ms` in SQLite.
+</ParamField>
+
+<ParamField path="posicion" type="int" required>
+  Finishing position. `1` means first place (a win for championship purposes). Stored as `posicion` in SQLite.
+</ParamField>
+
+## Time formatting
+
+The `Resultado` class provides a computed `tiempoFormateado` property that converts `tiempoMs` to a human-readable string:
+
+```dart
+String get tiempoFormateado {
+  final duration = Duration(milliseconds: tiempoMs);
+  String twoDigits(int n) => n.toString().padLeft(2, "0");
+  String threeDigits(int n) => n.toString().padLeft(3, "0");
+
+  final hours = twoDigits(duration.inHours);
+  final minutes = twoDigits(duration.inMinutes.remainder(60));
+  final seconds = twoDigits(duration.inSeconds.remainder(60));
+  final millis = threeDigits(duration.inMilliseconds.remainder(1000));
+
+  return "$hours:$minutes:$seconds.$millis";
+}
+```
+
+Output format: `HH:mm:ss.ms` — for example, `"01:02:03.456"`.
+
+The ranking screen uses `TimeUtils.formatMs(tiempoMs)` instead, which produces a shorter `MM:SS.ms` format suitable for compact display on podium cards.
+
+## Finish position and championship wins
+
+A result with `posicion == 1` counts as a **win** in the championship calculation. The `ChampionshipManager` increments a runner's `victorias` counter each time it encounters a row where `posicion == 1`. Position `2`, `3`, etc. contribute to average time and best time calculations but do not count as wins.
+
+See [Championship ranking](/features/championship-ranking) for the full sorting algorithm.
+
+## Database schema
+
+Results are stored in the `resultados` table:
+
+```sql
+CREATE TABLE resultados (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  corredor_id INTEGER NOT NULL,
+  evento_id INTEGER NOT NULL,
+  tiempo_ms INTEGER NOT NULL,
+  posicion INTEGER NOT NULL,
+  FOREIGN KEY (corredor_id) REFERENCES corredores (id) ON DELETE CASCADE,
+  FOREIGN KEY (evento_id) REFERENCES eventos (id) ON DELETE CASCADE
+)
+```
+
+Both foreign keys use `ON DELETE CASCADE` — deleting a runner or an event removes all associated results automatically.
+
+## Database methods
+
+### `insertResultado`
+
+```dart
+Future<int> insertResultado(Resultado resultado) async {
+  final db = await database;
+  return await db.insert('resultados', resultado.toMap());
+}
+```
+
+Inserts a result record and returns its generated `id`.
+
+### `getResultadosWithDetails`
+
+```dart
+Future<List<Map<String, dynamic>>> getResultadosWithDetails(int eventoId) async
+```
+
+Returns all results for a specific event, joined with runner data (`nombre`, `apellido`, `dni`, `fecha_nacimiento`, `genero`). Results are ordered by `posicion ASC` — position 1 is always first in the list.
+
+<Note>
+  Results are always returned ordered by `posicion ASC` when using `getResultadosWithDetails`. If you need a different order (for example, by time), sort the returned list in Dart rather than modifying the query.
+</Note>
+
+## Dart usage example
+
+```dart
+final resultado = Resultado(
+  corredorId: 3,
+  eventoId: 1,
+  tiempoMs: 1_245_780,   // 20m 45s 780ms
+  posicion: 1,
+);
+
+final id = await DatabaseHelper().insertResultado(resultado);
+
+// Fetch all results for event 1
+final details = await DatabaseHelper().getResultadosWithDetails(1);
+```

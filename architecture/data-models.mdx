@@ -1,0 +1,169 @@
+---
+title: "Data models: Corredor, Tutor, Evento, and Resultado"
+description: "Field-by-field reference for the four domain models: toMap/fromMap rules, computed properties, and the Categoria enum that classifies runners by age."
+---
+
+Every domain object in Gestor de Carreras is a plain Dart class with no framework dependencies. Each model serializes itself to `Map<String, dynamic>` via a `toMap()` method for SQLite writes, and deserializes from a map via a `fromMap()` factory constructor when rows are read back. Dates are always stored as ISO 8601 strings; booleans are stored as `0` / `1` integers.
+
+## Corredor
+
+`Corredor` represents a registered runner. It is the central entity — every `Resultado` references a `Corredor`, and minors optionally reference a `Tutor`.
+
+### Fields
+
+| Field | Dart type | Nullable | Notes |
+|---|---|---|---|
+| `id` | `int?` | Yes | Set by SQLite on INSERT |
+| `dni` | `String` | No | Unique identifier; maps to `dni TEXT UNIQUE` |
+| `nombre` | `String` | No | First name |
+| `apellido` | `String` | No | Last name |
+| `fechaNacimiento` | `DateTime` | No | Stored as ISO 8601 string |
+| `genero` | `String` | No | Free-text gender value |
+| `tutorId` | `int?` | Yes | FK to `tutores.id`; null for adults |
+| `dorsal` | `int?` | Yes | Bib number; auto-assigned if not provided |
+| `estaPresente` | `bool` | No | Race-day attendance flag; defaults to `false` |
+
+### Computed properties
+
+`Corredor` derives several values from `fechaNacimiento` at runtime — nothing is stored in the database for these.
+
+**`calcularEdad()`** returns the runner's current age in whole years, accounting for whether their birthday has passed in the current calendar year.
+
+**`esMenor`** returns `true` when `calcularEdad() < 18`. The registration flow uses this to decide whether to prompt for guardian details.
+
+**`categoriaLabel`** returns the Spanish display string (`'Niño'`, `'Juvenil'`, or `'Adulto'`) used throughout the UI.
+
+### `Categoria` enum and `categoria` getter
+
+```dart
+enum Categoria { nino, juvenil, adulto }
+
+Categoria get categoria {
+  final edad = calcularEdad();
+  if (edad < 12) return Categoria.nino;
+  if (edad < 18) return Categoria.juvenil;
+  return Categoria.adulto;
+}
+```
+
+| Enum value | Age range | Display label |
+|---|---|---|
+| `Categoria.nino` | Under 12 | `'Niño'` |
+| `Categoria.juvenil` | 12 – 17 | `'Juvenil'` |
+| `Categoria.adulto` | 18 and over | `'Adulto'` |
+
+<Note>
+Category is always computed from the runner's current age, not stored. This means a runner's category changes automatically as they age across seasons without any data migration.
+</Note>
+
+---
+
+## Tutor
+
+`Tutor` stores the legal guardian's contact details for minor runners. It has no computed properties.
+
+### Fields
+
+| Field | Dart type | Nullable | Notes |
+|---|---|---|---|
+| `id` | `int?` | Yes | Set by SQLite on INSERT |
+| `nombre` | `String` | No | Guardian's first name |
+| `apellido` | `String` | No | Guardian's last name |
+| `telefono` | `String` | No | Contact phone number |
+| `email` | `String` | No | Contact email address |
+
+### Serialization
+
+`Tutor.toMap()` deliberately excludes `id` when it is `null`. This lets `db.insert()` receive a map without an `id` key, so SQLite's `AUTOINCREMENT` generates the value rather than inserting an explicit `null`.
+
+```dart
+Map<String, dynamic> toMap() {
+  final Map<String, dynamic> map = {
+    'nombre': nombre,
+    'apellido': apellido,
+    'telefono': telefono,
+    'email': email,
+  };
+
+  if (id != null) {
+    map['id'] = id;
+  }
+
+  return map;
+}
+```
+
+<Info>
+The other three models (`Corredor`, `Evento`, `Resultado`) include `'id': id` unconditionally in their `toMap()` output. `Tutor` is the only model that conditionally omits it. If you add a new model, follow the `Tutor` pattern for cleaner INSERT behavior.
+</Info>
+
+---
+
+## Evento
+
+`Evento` describes a single race event within the circuit. The `categoriaPermitida` field controls which runners are eligible to compete in that event.
+
+### Fields
+
+| Field | Dart type | Nullable | Notes |
+|---|---|---|---|
+| `id` | `int?` | Yes | Set by SQLite on INSERT |
+| `nombre` | `String` | No | Event display name |
+| `fecha` | `DateTime` | No | Event date; stored as ISO 8601 string |
+| `distancia` | `double` | No | Numeric distance value |
+| `unidadDistancia` | `String` | No | `'m'` for metres or `'km'` for kilometres |
+| `categoriaPermitida` | `String` | No | Permitted age category for this event |
+
+### Valid `categoriaPermitida` values
+
+| Value | Meaning |
+|---|---|
+| `'Niño'` | Only runners in the Niño category |
+| `'Juvenil'` | Only runners in the Juvenil category |
+| `'Adulto'` | Only runners in the Adulto category |
+| `'Todas'` | All runners regardless of category |
+
+<Tip>
+When filtering runners for an event, compare `categoriaPermitida` against `Corredor.categoriaLabel` or check for `'Todas'` to include everyone.
+</Tip>
+
+---
+
+## Resultado
+
+`Resultado` records a single runner's finish in a single event. It links `Corredor` and `Evento` through foreign keys and stores the finish time as an integer number of milliseconds.
+
+### Fields
+
+| Field | Dart type | Nullable | Notes |
+|---|---|---|---|
+| `id` | `int?` | Yes | Set by SQLite on INSERT |
+| `corredorId` | `int` | No | FK to `corredores.id` (CASCADE delete) |
+| `eventoId` | `int` | No | FK to `eventos.id` (CASCADE delete) |
+| `tiempoMs` | `int` | No | Finish time in milliseconds |
+| `posicion` | `int` | No | Final race position (1 = first place) |
+
+### `tiempoFormateado` getter
+
+Converts the raw millisecond value to a human-readable string in `HH:mm:ss.ms` format.
+
+```dart
+String get tiempoFormateado {
+  final duration = Duration(milliseconds: tiempoMs);
+  String twoDigits(int n) => n.toString().padLeft(2, "0");
+  String threeDigits(int n) => n.toString().padLeft(3, "0");
+
+  final hours = twoDigits(duration.inHours);
+  final minutes = twoDigits(duration.inMinutes.remainder(60));
+  final seconds = twoDigits(duration.inSeconds.remainder(60));
+  final millis = threeDigits(duration.inMilliseconds.remainder(1000));
+
+  return "$hours:$minutes:$seconds.$millis";
+}
+```
+
+For example, a `tiempoMs` of `195750` produces `"00:03:15.750"`.
+
+<Note>
+`TimeUtils.formatMs()` in `lib/logic/time_utils.dart` formats time differently — it omits the hours component and outputs `MM:SS.ms`. Use `tiempoFormateado` when you need the full `HH:mm:ss.ms` precision (for example, in a detailed result view), and `TimeUtils.formatMs()` for compact list display.
+</Note>

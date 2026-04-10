@@ -1,0 +1,50 @@
+---
+title: "Gestor de Carreras: organize your athletics circuit"
+description: "Learn what Gestor de Carreras does and who it is for. Covers the offline Flutter tech stack, core features, and app architecture for race organizers."
+---
+
+Gestor de Carreras is a Flutter mobile application built for athletics race organizers. It covers the full lifecycle of a race circuit: registering athletes, managing guardian data for minors, tracking event-day attendance, recording race results, and displaying a championship podium — all without requiring an internet connection or a backend server.
+
+## What problems it solves
+
+Running an athletics circuit involves a lot of coordinated data: runner identities and categories, legal guardian requirements for minors, race-day presence checks, finish times per event, and cumulative standings across the season. Paper sheets and generic spreadsheets make this error-prone.
+
+Gestor de Carreras brings all of that into a single Android app that works offline. You register runners once, toggle their presence on race day, log their times, and the app computes the championship ranking automatically.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Flutter (Dart SDK `>=3.0.0 <4.0.0`) |
+| Local database | sqflite `^2.3.0` with the path `^1.8.3` helper |
+| Date and number formatting | intl `^0.19.0` |
+| Responsive layout | flutter_screenutil `^5.9.0` |
+| Typography | Google Fonts `^6.2.1` — Outfit typeface |
+| Design system | Material 3 (light and dark, indigo seed color) |
+
+## Feature overview
+
+<CardGroup cols={2}>
+  <Card title="Runner registration" icon="id-card" href="/features/runner-registration">
+    Capture DNI, name, birth date, and gender. The app auto-assigns a bib number and determines the athlete's category (Niño, Juvenil, or Adulto).
+  </Card>
+  <Card title="Tutor management" icon="users" href="/features/tutor-management">
+    When a runner is under 18, the registration flow automatically prompts for a legal guardian's contact details.
+  </Card>
+  <Card title="Athletes and attendance" icon="clipboard-check" href="/features/athletes-attendance">
+    View all registered runners filtered by category. Toggle each athlete's presence status on race day.
+  </Card>
+  <Card title="Events" icon="calendar" href="/features/events">
+    Define race events with a name, date, distance, and target age category.
+  </Card>
+  <Card title="Results" icon="stopwatch" href="/features/results">
+    Log each runner's finish time in milliseconds and final position for every event.
+  </Card>
+  <Card title="Championship ranking" icon="trophy" href="/features/championship-ranking">
+    See a visual gold-silver-bronze podium and a full ranked list sorted by wins, then average time.
+  </Card>
+</CardGroup>
+
+## Architecture summary
+
+The app stores all data locally using SQLite via the `sqflite` package, so it functions entirely offline with no account setup. The data layer, business logic, and UI are separated into distinct folders (`database/`, `logic/`, `ui/`). For a full breakdown, see the [architecture overview](/architecture/overview).

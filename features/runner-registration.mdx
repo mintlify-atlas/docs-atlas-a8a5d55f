@@ -1,0 +1,115 @@
+---
+title: "Register runners: bib assignment and age categories"
+description: "Add athletes with DNI, name, birth date, and gender. The app auto-assigns a unique bib number and derives each runner's age category from their birth date."
+---
+
+`RegistroCorredorScreen` is the entry point for adding a new athlete to the system. Race organizers fill in the runner's personal details, confirm the record, and the app handles bib assignment, category derivation, and — when required — triggers the legal guardian registration flow before saving anything to the database.
+
+## Form fields
+
+The registration form collects five pieces of information:
+
+<ParamField path="DNI / Identificación" type="string" required>
+  The runner's national identification number. Must be unique across all registered runners — the database enforces a `UNIQUE` constraint on the `dni` column.
+</ParamField>
+
+<ParamField path="Nombre" type="string" required>
+  The runner's first name.
+</ParamField>
+
+<ParamField path="Apellidos" type="string" required>
+  The runner's last name or last names.
+</ParamField>
+
+<ParamField path="Fecha de Nacimiento" type="date" required>
+  Birth date selected via the system date picker (opens when you tap the field). The app formats the selected date as `dd/MM/yyyy` in the input. Internally it stores the full `DateTime` and uses it to compute age and category.
+</ParamField>
+
+<ParamField path="Género" type="radio" required>
+  Select **M** (Masculino) or **F** (Femenino) using the radio button pair. Defaults to Masculino.
+</ParamField>
+
+## Auto-assigned bib number
+
+You never enter a bib number manually. When you save a runner, `DatabaseHelper.insertCorredor` calls `getProximoDorsal()` if no dorsal is already set:
+
+```dart
+Future<int> getProximoDorsal() async {
+  final db = await database;
+  final res = await db.rawQuery('SELECT MAX(dorsal) as max_dorsal FROM corredores');
+  int lastDorsal = (res.first['max_dorsal'] as int?) ?? 0;
+  return lastDorsal + 1;
+}
+```
+
+The method queries `MAX(dorsal)` from the `corredores` table and increments by one. The first runner gets dorsal `1`, the second gets `2`, and so on. The `dorsal` column also carries a `UNIQUE` constraint.
+
+## Automatic category assignment
+
+The app derives a runner's category from their age at the moment of the calculation. No category field appears in the form — it is always computed on the fly from `fechaNacimiento`:
+
+| Category | Age range | Dart enum value |
+|---|---|---|
+| Niño | Under 12 | `Categoria.nino` |
+| Juvenil | 12 to 17 | `Categoria.juvenil` |
+| Adulto | 18 and over | `Categoria.adulto` |
+
+```dart
+Categoria get categoria {
+  final edad = calcularEdad();
+  if (edad < 12) return Categoria.nino;
+  if (edad < 18) return Categoria.juvenil;
+  return Categoria.adulto;
+}
+```
+
+The `calcularEdad()` method performs an exact birthday-aware calculation — it decrements the year difference if the runner's birthday has not yet occurred in the current calendar year.
+
+## Registration flow
+
+<Steps>
+  <Step title="Fill in the form">
+    Enter DNI, first name, last name(s), birth date (via the date picker), and gender. All fields are required. Tapping **Continuar** without completing them shows a validation error inline.
+  </Step>
+
+  <Step title="Confirm the registration">
+    A confirmation dialog appears: **¿Confirmar Registro?** — *¿Deseas inscribir a [Nombre] en el sistema?* Tap **Confirm** to proceed or dismiss to return to the form.
+  </Step>
+
+  <Step title="Tutor flow for minors (if applicable)">
+    If the runner's age is less than 18 (`esMenor == true`), the app navigates to `RegistroTutorScreen` before saving. You must complete the guardian's details and submit that form. The tutor's database ID is returned to the runner screen and stored in the `tutor_id` foreign key column.
+
+    See [Tutor management](/features/tutor-management) for details on this step.
+  </Step>
+
+  <Step title="Record saved">
+    `DatabaseHelper.insertCorredor` writes both the runner record and the auto-assigned dorsal to the `corredores` table. A green snackbar — *"Corredor registrado con éxito"* — confirms success, and the screen closes.
+  </Step>
+</Steps>
+
+<Note>
+  DNI must be unique. If you attempt to register a runner with a DNI that already exists in the database, SQLite will throw a constraint violation and the insert will fail. Validate that the DNI is correct and not a duplicate before submitting the form.
+</Note>
+
+## Corredor model fields
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `int?` | Auto-incremented primary key. |
+| `dni` | `String` | Unique identifier (UNIQUE constraint). |
+| `nombre` | `String` | First name. |
+| `apellido` | `String` | Last name(s). |
+| `fechaNacimiento` | `DateTime` | Stored as ISO 8601 string in SQLite. |
+| `genero` | `String` | `'Masculino'` or `'Femenino'`. |
+| `tutorId` | `int?` | FK to `tutores.id`. `null` for adults. |
+| `dorsal` | `int?` | Auto-assigned bib number (UNIQUE constraint). |
+| `estaPresente` | `bool` | Race-day attendance flag. Defaults to `false`. |
+
+Computed properties:
+
+| Property | Return type | Description |
+|---|---|---|
+| `esMenor` | `bool` | `true` if `calcularEdad() < 18`. |
+| `calcularEdad()` | `int` | Birthday-aware age in full years. |
+| `categoria` | `Categoria` | Enum: `nino`, `juvenil`, or `adulto`. |
+| `categoriaLabel` | `String` | Human-readable label: `'Niño'`, `'Juvenil'`, or `'Adulto'`. |

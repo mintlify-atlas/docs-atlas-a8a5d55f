@@ -1,0 +1,171 @@
+---
+title: "RankingScreen: championship podium and full standings"
+description: "Covers FutureBuilder data flow, calculateRanking, the three-place podium widget, medal gradient colors, block heights, and the remaining runners list."
+---
+
+`RankingScreen` displays the overall championship standings in two sections: a visual podium for the top three finishers, and a scrollable list for every runner ranked fourth and below. The screen is a `StatelessWidget` — all state is owned by the `FutureBuilder` that fetches and ranks the data.
+
+## Data flow
+
+`RankingScreen` calls `DatabaseHelper().getAllResultadosSummary()` inside a `FutureBuilder`. When the future resolves, the raw rows are passed to `ChampionshipManager.calculateRanking`, which returns a sorted `List<RunnerChampionshipStats>`.
+
+```dart
+body: FutureBuilder<List<Map<String, dynamic>>>(
+  future: DatabaseHelper().getAllResultadosSummary(),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (!snapshot.hasData || snapshot.data!.isEmpty) {
+      return const EmptyStateWidget(
+        message: "Aún no se han registrado resultados en el circuito.",
+        icon: Icons.emoji_events_outlined,
+      );
+    }
+
+    final ranking = ChampionshipManager.calculateRanking(snapshot.data!);
+
+    return Column(
+      children: [
+        _buildPodium(context, ranking),
+        Expanded(child: _buildRemainingList(ranking)),
+      ],
+    );
+  },
+),
+```
+
+<Info>
+  `RankingScreen` creates a new `DatabaseHelper()` instance inline rather than storing one in a field. Because `DatabaseHelper` is a singleton, this is equivalent to referencing a stored field — both calls return the same underlying connection.
+</Info>
+
+## Podium section: _buildPodium
+
+`_buildPodium` renders a `Row` with second place on the left, first place in the center, and third place on the right. This visual arrangement matches the physical step heights: 1st is the tallest block.
+
+```dart
+Row(
+  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+  crossAxisAlignment: CrossAxisAlignment.end,
+  children: [
+    if (ranking.length > 1) _PodiumItem(stats: ranking[1], position: 2, height: 130.h),
+    _PodiumItem(stats: ranking[0], position: 1, height: 180.h),
+    if (ranking.length > 2) _PodiumItem(stats: ranking[2], position: 3, height: 110.h),
+  ],
+)
+```
+
+<Note>
+  Second and third place items are wrapped in `if` guards so the podium renders correctly when fewer than three runners have recorded results.
+</Note>
+
+## _PodiumItem widget
+
+`_PodiumItem` is a private `StatelessWidget` that renders a medal icon with a glow effect above the runner's name, followed by a gradient podium block showing the position ordinal, victory count, and average time.
+
+### Medal gradient colors
+
+| Position | Top color | Bottom color | Metal |
+|---|---|---|---|
+| 1st | `#FFD700` | `#FFA500` | Gold |
+| 2nd | `#E0E0E0` | `#9E9E9E` | Silver |
+| 3rd | `#CD7F32` | `#8B4513` | Bronze |
+
+```dart
+if (position == 1) {
+  medalGradients = [const Color(0xFFFFD700), const Color(0xFFFFA500)];
+} else if (position == 2) {
+  medalGradients = [const Color(0xFFE0E0E0), const Color(0xFF9E9E9E)];
+} else {
+  medalGradients = [const Color(0xFFCD7F32), const Color(0xFF8B4513)];
+}
+```
+
+### Podium block heights
+
+| Position | Height |
+|---|---|
+| 1st | `180.h` |
+| 2nd | `130.h` |
+| 3rd | `110.h` |
+
+Heights use `ScreenUtil` scaling (`.h`) so they adapt to the device's screen size relative to the 360 × 690 design canvas.
+
+### Content inside the podium block
+
+The gradient block is a `Container` with a vertically rounded top. It centers three children:
+
+- Position ordinal text (`1º`, `2º`, `3º`) in white at `32.sp` bold.
+- Victory count badge: `"${stats.victorias} VIC"` on a semi-transparent white pill.
+- Average time formatted by `TimeUtils.formatMs(stats.promedioTiempo.toInt())`.
+
+```dart
+Container(
+  width: 90.w,
+  height: height,
+  decoration: BoxDecoration(
+    gradient: LinearGradient(
+      colors: [
+        medalGradients[0].withOpacity(0.8),
+        medalGradients[1].withOpacity(0.9),
+      ],
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+    ),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+  ),
+  child: Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Text('$positionº', style: GoogleFonts.outfit(color: Colors.white, fontSize: 32.sp, fontWeight: FontWeight.w900)),
+      Text('${stats.victorias} VIC', /* ... */),
+      Text(TimeUtils.formatMs(stats.promedioTiempo.toInt()), /* ... */),
+    ],
+  ),
+)
+```
+
+## Remaining runners: _buildRemainingList
+
+Runners ranked 4th and beyond appear in a `ListView.builder` below the podium. Each entry is a `ListTile` inside a rounded, shadowed `Container`.
+
+```dart
+Widget _buildRemainingList(List<RunnerChampionshipStats> ranking) {
+  if (ranking.length <= 3) return const SizedBox();
+
+  return ListView.builder(
+    itemCount: ranking.length - 3,
+    itemBuilder: (context, index) {
+      final stats = ranking[index + 3];
+      return ListTile(
+        leading: CircleAvatar(
+          child: Text('${index + 4}', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
+        ),
+        title: Text('${stats.nombre} ${stats.apellido}'),
+        subtitle: Text('Promedio: ${TimeUtils.formatMs(stats.promedioTiempo.toInt())}'),
+        trailing: Container(
+          // victory badge
+          child: Text('${stats.victorias} 🏆'),
+        ),
+      );
+    },
+  );
+}
+```
+
+The `CircleAvatar` shows the numerical position (starting at 4), and the trailing badge displays the victory count.
+
+## Empty state
+
+When `getAllResultadosSummary()` returns an empty list, the screen renders `EmptyStateWidget` with the message **"Aún no se han registrado resultados en el circuito."** and the `Icons.emoji_events_outlined` icon.
+
+<Tip>
+  Results must be inserted via `DatabaseHelper.insertResultado` before they appear here. If the screen is empty, verify that at least one `Resultado` row exists in the `resultados` table.
+</Tip>
+
+## Related
+
+- [ChampionshipManager: ranking and stats API reference](/reference/championship-manager) — the class that sorts the raw rows into standings.
+- [Home screen: app entry point and navigation hub](/reference/screens/home) — the screen that navigates here via "Podium del Campeonato".
+- [DatabaseHelper: sqflite singleton method reference](/reference/database-helper) — documents `getAllResultadosSummary`.
+- [TimeUtils: format millisecond race times](/reference/time-utils) — formats `promedioTiempo` values displayed in the podium and list.

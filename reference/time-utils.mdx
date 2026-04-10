@@ -1,0 +1,78 @@
+---
+title: "TimeUtils: convert milliseconds to race time strings"
+description: "Documents TimeUtils.formatMs, its negative-input sentinel, the MM:SS.ms output format, and how it differs from Resultado.tiempoFormateado."
+---
+
+`TimeUtils` is a stateless utility class with a single static method. You use it whenever you need to render a raw millisecond integer — as stored in the `tiempo_ms` column of the `resultados` table — as a readable time string for the UI.
+
+## formatMs
+
+```dart
+static String formatMs(int ms)
+```
+
+Converts a millisecond integer to a zero-padded `"MM:SS.ms"` string. Returns a placeholder when the input is negative.
+
+### Parameters
+
+<ParamField path="ms" type="int" required>
+  Race time in milliseconds. Pass any value from `tiempo_ms` in the `resultados` table. Negative values produce the placeholder string `"--:--.--"`.
+</ParamField>
+
+### Return value
+
+| Condition | Return value | Example |
+|---|---|---|
+| `ms < 0` | `"--:--.--"` | Invalid or missing time |
+| `ms >= 0` | `"MM:SS.ms"` | `"01:23.456"` |
+
+The minutes and seconds segments are zero-padded to two digits. The milliseconds segment is zero-padded to three digits.
+
+### Source
+
+```dart
+static String formatMs(int ms) {
+  if (ms < 0) return "--:--.--";
+
+  final duration = Duration(milliseconds: ms);
+  String twoDigits(int n) => n.toString().padLeft(2, "0");
+  String threeDigits(int n) => n.toString().padLeft(3, "0");
+
+  final minutes = twoDigits(duration.inMinutes.remainder(60));
+  final seconds = twoDigits(duration.inSeconds.remainder(60));
+  final millis = threeDigits(duration.inMilliseconds.remainder(1000));
+
+  return "$minutes:$seconds.$millis";
+}
+```
+
+### Usage example
+
+```dart
+// Typical call from a result list widget
+final String display = TimeUtils.formatMs(resultado.tiempoMs);
+// e.g. "01:23.456" for 83456 ms
+
+// Negative or sentinel value
+final String missing = TimeUtils.formatMs(-1);
+// returns "--:--.--"
+```
+
+<Note>
+  `TimeUtils.formatMs` caps the minutes component at 59 using `remainder(60)`, so times of one hour or more will roll over. All races in Gestor de Carreras are expected to finish well under 60 minutes. For events where this could be an issue, use `Resultado.tiempoFormateado` instead, which returns `"HH:mm:ss.ms"`.
+</Note>
+
+## Comparison with Resultado.tiempoFormateado
+
+Both helpers format a millisecond value, but they serve different purposes:
+
+| | `TimeUtils.formatMs` | `Resultado.tiempoFormateado` |
+|---|---|---|
+| Format | `"MM:SS.ms"` | `"HH:mm:ss.ms"` |
+| Handles negative input | Yes (`"--:--.--"`) | No (produces `"00:00:00.000"`) |
+| Usage | UI display, podium, rankings | Detailed result views |
+
+## Related
+
+- [ChampionshipManager ranking algorithm reference](/reference/championship-manager) — calls `formatMs` when rendering average times on the podium.
+- [DatabaseHelper: SQLite data access methods](/reference/database-helper) — source of `tiempo_ms` values.

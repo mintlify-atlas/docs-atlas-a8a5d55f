@@ -1,0 +1,159 @@
+---
+title: "SQLite database schema, tables, and key relationships"
+description: "Full schema for carreras_atletismo.db — four tables, their foreign key relationships, and the JOIN queries DatabaseHelper uses to serve the app's screens."
+---
+
+Gestor de Carreras stores all its data in a single SQLite file called `carreras_atletismo.db`, managed by the `sqflite` package. `DatabaseHelper` opens this file on first access using the path returned by `getDatabasesPath()` and holds the connection for the app's lifetime through the singleton pattern. The database is created at **schema version 1** via the `_onCreate` callback, which runs exactly once when the file does not yet exist on the device.
+
+## Schema
+
+All four tables are created in a single `_onCreate` call. The statements below are extracted directly from `database_helper.dart`.
+
+```dart
+// Table: tutores
+CREATE TABLE tutores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre TEXT NOT NULL,
+  apellido TEXT NOT NULL,
+  telefono TEXT NOT NULL,
+  email TEXT NOT NULL
+)
+
+// Table: corredores
+CREATE TABLE corredores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  dni TEXT UNIQUE NOT NULL,
+  nombre TEXT NOT NULL,
+  apellido TEXT NOT NULL,
+  fecha_nacimiento TEXT NOT NULL,
+  genero TEXT NOT NULL,
+  tutor_id INTEGER,
+  dorsal INTEGER UNIQUE,
+  esta_presente INTEGER DEFAULT 0,
+  FOREIGN KEY (tutor_id) REFERENCES tutores (id) ON DELETE SET NULL
+)
+
+// Table: eventos
+CREATE TABLE eventos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre TEXT NOT NULL,
+  fecha TEXT NOT NULL,
+  distancia REAL NOT NULL,
+  unidad_distancia TEXT NOT NULL,
+  categoria_permitida TEXT NOT NULL
+)
+
+// Table: resultados
+CREATE TABLE resultados (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  corredor_id INTEGER NOT NULL,
+  evento_id INTEGER NOT NULL,
+  tiempo_ms INTEGER NOT NULL,
+  posicion INTEGER NOT NULL,
+  FOREIGN KEY (corredor_id) REFERENCES corredores (id) ON DELETE CASCADE,
+  FOREIGN KEY (evento_id) REFERENCES eventos (id) ON DELETE CASCADE
+)
+```
+
+<Info>
+`fecha_nacimiento` and `fecha` are stored as ISO 8601 text strings. Flutter's `DateTime.parse()` reads them back without a custom type adapter.
+</Info>
+
+## Entity relationships
+
+```
+tutores ──── corredores ──── resultados ──── eventos
+   1            0..*              *               1
+```
+
+- **Corredor → Tutor** (`tutor_id`): optional, nullable foreign key. If a guardian record is deleted, `tutor_id` is set to `NULL` on the related runner rows (`ON DELETE SET NULL`). Adult runners have `tutor_id = NULL` from the start.
+- **Resultado → Corredor** (`corredor_id`): required. Deleting a runner cascades and removes all of their result rows (`ON DELETE CASCADE`).
+- **Resultado → Evento** (`evento_id`): required. Deleting an event cascades and removes all result rows for that event (`ON DELETE CASCADE`).
+
+<Warning>
+`sqflite` does not enforce foreign key constraints unless you enable them explicitly with `PRAGMA foreign_keys = ON`. The cascade behaviors described above depend on that pragma being active, or on the app deleting rows in the correct order.
+</Warning>
+
+## Key JOIN queries
+
+`DatabaseHelper` exposes three methods that go beyond simple `db.query()` calls. Each is used by a specific part of the app.
+
+### `getCorredoresJoinTutor`
+
+Used by the athletes and attendance screen to display each runner alongside their guardian's name.
+
+```dart
+Future<List<Map<String, dynamic>>> getCorredoresJoinTutor() async {
+  final db = await database;
+  return await db.rawQuery('''
+    SELECT c.*, t.nombre as tutor_nombre, t.apellido as tutor_apellido
+    FROM corredores c
+    LEFT JOIN tutores t ON c.tutor_id = t.id
+  ''');
+}
+```
+
+The `LEFT JOIN` means runners without a guardian (adult athletes) are still included in the result, with `tutor_nombre` and `tutor_apellido` as `NULL`.
+
+### `getResultadosWithDetails(eventoId)`
+
+Used by the results screen to show finish times alongside runner identity data for a specific event.
+
+```dart
+Future<List<Map<String, dynamic>>> getResultadosWithDetails(int eventoId) async {
+  final db = await database;
+  return await db.rawQuery('''
+    SELECT r.*, c.nombre, c.apellido, c.dni, c.fecha_nacimiento, c.genero
+    FROM resultados r
+    JOIN corredores c ON r.corredor_id = c.id
+    WHERE r.evento_id = ?
+    ORDER BY r.posicion ASC
+  ''', [eventoId]);
+}
+```
+
+Results are ordered by `posicion ASC` so the first-place finisher appears at the top of the list.
+
+### `getAllResultadosSummary`
+
+Used by `ChampionshipManager` to compute the overall season ranking. It returns every result row across all events, joined with the runner's display name and DNI.
+
+```dart
+Future<List<Map<String, dynamic>>> getAllResultadosSummary() async {
+  final db = await database;
+  return await db.rawQuery('''
+    SELECT r.corredor_id, r.posicion, r.tiempo_ms, c.nombre, c.apellido, c.dni
+    FROM resultados r
+    JOIN corredores c ON r.corredor_id = c.id
+  ''');
+}
+```
+
+`ChampionshipManager.calculateRanking()` groups these rows by `corredor_id` in memory to accumulate wins and times, then sorts the resulting list.
+
+## Singleton pattern
+
+`DatabaseHelper` uses the Dart factory constructor pattern to ensure only one instance exists:
+
+```dart
+class DatabaseHelper {
+  static final DatabaseHelper _instance = DatabaseHelper._internal();
+  static Database? _database;
+
+  factory DatabaseHelper() => _instance;
+
+  DatabaseHelper._internal();
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _database = await _initDatabase();
+    return _database!;
+  }
+}
+```
+
+Every `DatabaseHelper()` call in the app returns `_instance`. The `database` getter lazily initializes `_database` on the first call and reuses the open connection afterward. This avoids reopening the database file on every read or write operation.
+
+<Tip>
+Because `DatabaseHelper` is a singleton, you can call `DatabaseHelper()` directly wherever you need it — no dependency injection or `Provider` is required. The same connection is always returned.
+</Tip>

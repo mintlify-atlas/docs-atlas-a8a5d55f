@@ -1,0 +1,87 @@
+---
+title: "Install Gestor de Carreras on your Android phone or emulator"
+description: "Clone the repo, install Flutter dependencies, and launch Gestor de Carreras on a physical Android device or emulator in four steps."
+---
+
+Gestor de Carreras is built with Flutter and targets Android. There is no hosted release — you build and run the app from source on your local machine. This page walks you through everything from cloning the repository to seeing the app on screen.
+
+## Prerequisites
+
+Before you begin, make sure you have the following installed and configured:
+
+- **Flutter SDK** version `>=3.0.0 <4.0.0` — [flutter.dev/docs/get-started/install](https://flutter.dev/docs/get-started/install)
+- **Dart** (bundled with Flutter, no separate install needed)
+- **Android SDK** with at least one of:
+  - A physical Android device connected via USB with USB debugging enabled, or
+  - An Android emulator configured in Android Studio or the command-line AVD manager
+
+You can verify your setup by running:
+
+```bash
+flutter doctor
+```
+
+All items under "Flutter" and "Android toolchain" should show a checkmark before continuing.
+
+## Installation steps
+
+<Steps>
+  <Step title="Clone the repository">
+    Download the source code from GitHub:
+
+    ```bash
+    git clone https://github.com/jaimegayo/Gestor-de-Carreras-Flutter.git
+    cd Gestor-de-Carreras-Flutter
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    Fetch all Dart and Flutter packages declared in `pubspec.yaml`:
+
+    ```bash
+    flutter pub get
+    ```
+
+    This installs the following packages:
+
+    | Package | Version | Purpose |
+    |---|---|---|
+    | `sqflite` | `^2.3.0` | Local SQLite database |
+    | `path` | `^1.8.3` | Cross-platform file path resolution |
+    | `intl` | `^0.19.0` | Date and number formatting |
+    | `flutter_screenutil` | `^5.9.0` | Responsive layout scaling |
+    | `google_fonts` | `^6.2.1` | Outfit typeface via Google Fonts |
+  </Step>
+
+  <Step title="Connect a device or start an emulator">
+    **Physical device:** Connect your Android phone via USB, enable USB debugging in Developer Options, and confirm the device appears in:
+
+    ```bash
+    flutter devices
+    ```
+
+    **Emulator:** Launch an AVD from Android Studio, or start one from the command line:
+
+    ```bash
+    flutter emulators --launch <emulator_id>
+    ```
+  </Step>
+
+  <Step title="Run the app">
+    Build and launch the app in debug mode:
+
+    ```bash
+    flutter run
+    ```
+
+    Flutter will compile the Dart code, push the APK to your device or emulator, and open the home screen automatically.
+  </Step>
+</Steps>
+
+<Note>
+  Gestor de Carreras stores all data in a local SQLite database on the device. There is no backend, no API keys, and no network access required. The app works entirely offline after installation.
+</Note>
+
+<Tip>
+  The app's UI is designed for a 360×690 logical-pixel canvas (configured via `ScreenUtilInit` in `main.dart`). It will adapt to other screen sizes, but the design is optimized for compact Android phones in portrait orientation.
+</Tip>

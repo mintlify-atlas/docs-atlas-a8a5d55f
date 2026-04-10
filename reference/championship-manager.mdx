@@ -1,0 +1,155 @@
+---
+title: "ChampionshipManager: ranking and stats API reference"
+description: "Covers calculateRanking, the input row shape from getAllResultadosSummary, RunnerChampionshipStats properties, and the four sort steps that rank athletes."
+---
+
+`ChampionshipManager` is the pure-logic class responsible for turning raw database result rows into a sorted championship standings list. You call it from `RankingScreen` — or any widget that needs cumulative standings — after fetching all historical results with `DatabaseHelper.getAllResultadosSummary()`.
+
+## calculateRanking
+
+```dart
+static List<RunnerChampionshipStats> calculateRanking(
+  List<Map<String, dynamic>> rawData,
+)
+```
+
+Iterates over every row in `rawData`, accumulates per-runner statistics into a `Map<int, RunnerChampionshipStats>` keyed by `corredor_id`, then sorts and returns the values as a flat list.
+
+### Parameters
+
+<ParamField path="rawData" type="List<Map<String, dynamic>>" required>
+  Raw DB rows returned by `DatabaseHelper.getAllResultadosSummary()`. Each map must contain the following keys:
+
+  | Key | Type | Description |
+  |---|---|---|
+  | `corredor_id` | `int` | Primary key of the runner. |
+  | `posicion` | `int` | Finishing position in the event. `1` counts as a win. |
+  | `tiempo_ms` | `int` | Finish time in milliseconds. |
+  | `nombre` | `String` | Runner's first name. |
+  | `apellido` | `String` | Runner's last name(s). |
+  | `dni` | `String` | Runner's identification number. |
+</ParamField>
+
+### Return value
+
+Returns a `List<RunnerChampionshipStats>` sorted by four sequential criteria:
+
+<Steps>
+  <Step title="Most wins">
+    Athletes with more victories (`posicion == 1`) rank higher. Sorted descending by `victorias`.
+  </Step>
+  <Step title="Lowest average time">
+    Among athletes with equal wins, the one with the lower mean finish time ranks higher. An athlete with no recorded times has `promedioTiempo == double.infinity` and sinks to the bottom of this step.
+  </Step>
+  <Step title="Best single time">
+    If average times are equal, the athlete with the lowest single finish time (`mejorTiempo`) ranks higher.
+  </Step>
+  <Step title="Alphabetical by full name">
+    As a final tie-breaker, athletes are sorted ascending by `"$nombre $apellido"`.
+  </Step>
+</Steps>
+
+### Source
+
+```dart
+static List<RunnerChampionshipStats> calculateRanking(List<Map<String, dynamic>> rawData) {
+  Map<int, RunnerChampionshipStats> statsMap = {};
+
+  for (var row in rawData) {
+    int id = row['corredor_id'];
+    if (!statsMap.containsKey(id)) {
+      statsMap[id] = RunnerChampionshipStats(
+        corredorId: id,
+        nombre: row['nombre'],
+        apellido: row['apellido'],
+        dni: row['dni'],
+      );
+    }
+
+    var stats = statsMap[id]!;
+    int posicion = row['posicion'];
+    int tiempo = row['tiempo_ms'];
+
+    if (posicion == 1) stats.victorias++;
+    stats.tiemposMs.add(tiempo);
+
+    if (stats.mejorTiempo == -1 || tiempo < stats.mejorTiempo) {
+      stats.mejorTiempo = tiempo;
+    }
+  }
+
+  List<RunnerChampionshipStats> ranking = statsMap.values.toList();
+
+  ranking.sort((a, b) {
+    if (b.victorias != a.victorias) {
+      return b.victorias.compareTo(a.victorias);
+    }
+
+    double promA = a.promedioTiempo;
+    double promB = b.promedioTiempo;
+    if (promA != promB) {
+      return promA.compareTo(promB);
+    }
+
+    if (a.mejorTiempo != b.mejorTiempo) {
+      return a.mejorTiempo.compareTo(b.mejorTiempo);
+    }
+
+    return ("${a.nombre} ${a.apellido}").compareTo("${b.nombre} ${b.apellido}");
+  });
+
+  return ranking;
+}
+```
+
+## RunnerChampionshipStats
+
+`RunnerChampionshipStats` holds the accumulated statistics for a single runner across all events. `calculateRanking` creates one instance per unique `corredor_id` found in `rawData`.
+
+### Properties
+
+<ResponseField name="corredorId" type="int" required>
+  Foreign key matching the `id` column in the `corredores` table.
+</ResponseField>
+
+<ResponseField name="nombre" type="String" required>
+  Runner's first name, copied directly from the result row.
+</ResponseField>
+
+<ResponseField name="apellido" type="String" required>
+  Runner's last name(s), copied directly from the result row.
+</ResponseField>
+
+<ResponseField name="dni" type="String" required>
+  Runner's identification number, copied directly from the result row.
+</ResponseField>
+
+<ResponseField name="victorias" type="int">
+  Number of results where `posicion == 1`. Starts at `0` and is incremented once per qualifying row.
+</ResponseField>
+
+<ResponseField name="tiemposMs" type="List<int>">
+  All recorded finish times for this runner, in milliseconds, in the order they were encountered while iterating `rawData`.
+</ResponseField>
+
+<ResponseField name="mejorTiempo" type="int">
+  Lowest value in `tiemposMs`. Initialised to `-1`; updated on each row if the row's `tiempo_ms` is lower than the current value. Returns `-1` only when no rows have been processed yet.
+</ResponseField>
+
+<ResponseField name="promedioTiempo" type="double">
+  Computed getter. Returns the arithmetic mean of `tiemposMs`, or `double.infinity` when `tiemposMs` is empty.
+</ResponseField>
+
+<ResponseField name="promedioFormateado" type="String">
+  Computed getter. Returns the average time as `"Xm Ys Zms"` (e.g. `"1m 23s 456ms"`), or `"N/A"` when `tiemposMs` is empty.
+</ResponseField>
+
+<Note>
+  `promedioFormateado` uses a different format from `TimeUtils.formatMs`. Use `TimeUtils.formatMs` when you need `"MM:SS.ms"` for display in race result lists or the podium screen.
+</Note>
+
+## Related
+
+- [Championship podium and full rankings](/features/championship-ranking) — the screen that calls this class.
+- [TimeUtils: format millisecond race times](/reference/time-utils) — formats individual times as `"MM:SS.ms"`.
+- [DatabaseHelper: SQLite data access methods](/reference/database-helper) — provides `getAllResultadosSummary()`.
